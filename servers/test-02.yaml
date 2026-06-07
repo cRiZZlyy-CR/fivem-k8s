@@ -12,7 +12,7 @@ license:
 server:
   hostname: "Test 02"
   projectName: "Test"
-  maxClients: 64
+  maxClients: 48
   enforceGameBuild: 3570
   extraConfig: |
     # ensure my-resource
