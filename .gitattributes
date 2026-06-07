@@ -1,0 +1,4 @@
+# Shell scripts run inside Linux containers — CRLF breaks the shebang
+# (`#!/usr/bin/env bash\r`), so force LF regardless of the OS the repo is cloned
+# on. Windows checkouts would otherwise convert LF -> CRLF and break the image.
+*.sh text eol=lf
