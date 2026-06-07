@@ -74,6 +74,8 @@ spec:
         - name: fxserver
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          stdin: true
+          tty: true
           {{- with .Values.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
