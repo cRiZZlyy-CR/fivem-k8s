@@ -1,0 +1,22 @@
+# Fleet member (direct boot). Deploy:  make up NAME=test-02
+image:
+  repository: fivem-fxserver
+  tag: "30439"
+
+# Cfx.re license key — prefer a Secret over inline (keeps it out of git):
+#   kubectl -n fivem create secret generic test-02-license --from-literal=licenseKey=cfxk_xxx
+license:
+  key: ""              # cfxk_… inline (ok for testing), or use existingSecret:
+  existingSecret: ""   # name of the Secret created above
+
+server:
+  hostname: "Test 02"
+  projectName: "Test"
+  maxClients: 64
+  enforceGameBuild: 3570
+  extraConfig: |
+    # ensure my-resource
+
+service:
+  type: NodePort
+  gamePort: 30121        # unique per server, within 30000-32767

@@ -1,0 +1,41 @@
+{{- /* Direct mode only: txAdmin manages its own cfg when enabled. */ -}}
+{{- if not .Values.txAdmin.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "fivem-server.fullname" . }}-cfg
+  labels:
+    {{- include "fivem-server.labels" . | nindent 4 }}
+data:
+  server.cfg: |
+    # server.cfg for {{ .Release.Name }} — rendered by Helm (do not edit in-pod;
+    # change values.yaml / the server's fleet file and `helm upgrade`).
+
+    endpoint_add_tcp "0.0.0.0:30120"
+    endpoint_add_udp "0.0.0.0:30120"
+
+    sv_hostname "{{ .Values.server.hostname }}"
+    sets sv_projectName "{{ .Values.server.projectName }}"
+    sets sv_projectDesc "{{ .Values.server.projectDesc }}"
+    sets locale "{{ .Values.server.locale }}"
+    sets tags "{{ .Values.server.tags }}"
+
+    set onesync {{ .Values.server.onesync }}
+    sv_enforceGameBuild {{ .Values.server.enforceGameBuild }}
+    sv_endpointPrivacy true
+    sv_scriptHookAllowed {{ .Values.server.scriptHookAllowed }}
+    sv_maxclients {{ .Values.server.maxClients }}
+    {{- if .Values.server.password }}
+    sv_password "{{ .Values.server.password }}"
+    {{- end }}
+
+    # The DB connection is provided to the container as the DATABASE_URL env var
+    # and injected by the entrypoint as the `database_url` ConVar (so the secret
+    # never lands in this ConfigMap). Read it from a resource via:
+    #   Lua: GetConvar('database_url', '')   JS: process.env.DATABASE_URL
+
+    # ── Your resources ───────────────────────────────────────────────────────
+    # Nothing is loaded by default — add `ensure <name>` lines for the resources
+    # you ship (baked into the image, git-synced, or copied into the volume).
+{{ .Values.server.extraConfig | indent 4 }}
+{{- end }}

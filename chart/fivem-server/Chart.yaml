@@ -1,0 +1,15 @@
+apiVersion: v2
+name: fivem-server
+description: A single FiveM (FXServer) game-server instance for Kubernetes. Install once per game server; manage a whole fleet by giving each release its own values file.
+type: application
+version: 0.1.0
+# Default FiveM artifacts build — override with image.tag per server.
+appVersion: "30439"
+keywords:
+  - fivem
+  - fxserver
+  - gameserver
+  - txadmin
+home: https://github.com/cRiZZlyy-CR/fivem-k8s
+sources:
+  - https://github.com/cRiZZlyy-CR/fivem-k8s

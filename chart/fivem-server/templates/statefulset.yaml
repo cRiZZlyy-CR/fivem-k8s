@@ -1,0 +1,200 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "fivem-server.fullname" . }}
+  labels:
+    {{- include "fivem-server.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "fivem-server.fullname" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "fivem-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fivem-server.selectorLabels" . | nindent 8 }}
+      {{- if or (not .Values.txAdmin.enabled) .Values.podAnnotations }}
+      annotations:
+        {{- if not .Values.txAdmin.enabled }}
+        # Roll the pod when the rendered cfg changes.
+        checksum/cfg: {{ include (print $.Template.BasePath "/configmap-servercfg.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # proot REQUIRES seccomp Unconfined — defaulted in values.yaml; overrides
+      # deep-merge over it so a custom podSecurityContext never drops it.
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and .Values.resources.git.enabled .Values.resources.git.repo }}
+      initContainers:
+        - name: git-sync-resources
+          image: {{ .Values.resources.git.image | default "alpine/git:2.45.2" }}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              DEST=/server-data/resources/[git]
+              REPO="{{ .Values.resources.git.repo }}"
+              {{- if .Values.resources.git.tokenSecret }}
+              REPO="$(printf '%s' "$REPO" | sed "s#https://#https://x-access-token:${GIT_TOKEN}@#")"
+              {{- end }}
+              if [ -d "$DEST/.git" ]; then
+                echo "Updating resources repo..."
+                git -C "$DEST" fetch --depth 1 origin "{{ .Values.resources.git.branch }}"
+                git -C "$DEST" reset --hard "origin/{{ .Values.resources.git.branch }}"
+              else
+                echo "Cloning resources repo..."
+                rm -rf "$DEST"
+                git clone --depth 1 --branch "{{ .Values.resources.git.branch }}" "$REPO" "$DEST"
+              fi
+          {{- if .Values.resources.git.tokenSecret }}
+          env:
+            - name: GIT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.resources.git.tokenSecret }}
+                  key: token
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /server-data
+      {{- end }}
+      containers:
+        - name: fxserver
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: game-tcp
+              containerPort: 30120
+              protocol: TCP
+            - name: game-udp
+              containerPort: 30120
+              protocol: UDP
+            {{- if .Values.txAdmin.enabled }}
+            - name: txadmin
+              containerPort: {{ .Values.txAdmin.port }}
+              protocol: TCP
+            {{- end }}
+          env:
+            - name: TXADMIN_ENABLED
+              value: {{ .Values.txAdmin.enabled | quote }}
+            {{- if .Values.txAdmin.enabled }}
+            - name: TXHOST_TXA_PORT
+              value: {{ .Values.txAdmin.port | quote }}
+            {{- end }}
+            - name: FIVEM_LICENSE_KEY
+              valueFrom:
+                secretKeyRef:
+                  {{- if .Values.license.existingSecret }}
+                  name: {{ .Values.license.existingSecret }}
+                  key: {{ .Values.license.existingSecretKey }}
+                  {{- else }}
+                  name: {{ include "fivem-server.secretName" . }}
+                  key: licenseKey
+                  {{- end }}
+                  optional: true
+            {{- if .Values.database.enabled }}
+            {{- if .Values.database.url }}
+            - name: DATABASE_URL
+              value: {{ .Values.database.url | quote }}
+            {{- else }}
+            # DB_PASSWORD must precede DATABASE_URL so k8s can expand $(DB_PASSWORD).
+            # Inline database.password (chart Secret) wins over existingSecret.
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  {{- if .Values.database.password }}
+                  name: {{ include "fivem-server.secretName" . }}
+                  key: dbPassword
+                  {{- else }}
+                  name: {{ .Values.database.existingSecret }}
+                  key: {{ .Values.database.existingSecretKey }}
+                  {{- end }}
+            - name: DATABASE_URL
+              value: "postgresql://{{ .Values.database.user }}:$(DB_PASSWORD)@{{ .Values.database.host }}:{{ .Values.database.port }}/{{ .Values.database.name }}"
+            {{- end }}
+            {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /server-data
+            {{- if not .Values.txAdmin.enabled }}
+            - name: servercfg
+              mountPath: /server-data/server.cfg
+              subPath: server.cfg
+              readOnly: true
+            {{- end }}
+          {{- if .Values.probes.enabled }}
+          # txAdmin mode: probe the panel port — the game port only opens once you
+          # start the server from the panel, so probing it would CrashLoop the pod.
+          {{- $probePort := ternary "txadmin" "game-tcp" .Values.txAdmin.enabled }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ $probePort }}
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: {{ $probePort }}
+            initialDelaySeconds: 120
+            periodSeconds: 30
+            failureThreshold: 4
+          {{- end }}
+          resources:
+            requests:
+              {{- toYaml .Values.resourcesRequests | nindent 14 }}
+            limits:
+              {{- toYaml .Values.resourcesLimits | nindent 14 }}
+      {{- if or (not .Values.txAdmin.enabled) (not .Values.persistence.enabled) }}
+      volumes:
+        {{- if not .Values.txAdmin.enabled }}
+        - name: servercfg
+          configMap:
+            name: {{ include "fivem-server.fullname" . }}-cfg
+        {{- end }}
+        {{- if not .Values.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if .Values.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - {{ .Values.persistence.accessMode }}
+        {{- if .Values.persistence.storageClass }}
+        storageClassName: {{ .Values.persistence.storageClass }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+  {{- end }}

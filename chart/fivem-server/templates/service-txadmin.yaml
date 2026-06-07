@@ -1,0 +1,17 @@
+{{- if .Values.txAdmin.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fivem-server.fullname" . }}-txadmin
+  labels:
+    {{- include "fivem-server.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "fivem-server.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: txadmin
+      protocol: TCP
+      port: {{ .Values.txAdmin.port }}
+      targetPort: txadmin
+{{- end }}

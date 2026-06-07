@@ -1,0 +1,4 @@
+# The image only needs docker/ (entrypoint + skeleton) — keep the build context
+# tiny by excluding everything else (chart, platform, servers, docs, .git, …).
+*
+!docker

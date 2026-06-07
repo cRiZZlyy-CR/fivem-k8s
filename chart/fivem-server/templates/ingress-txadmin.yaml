@@ -1,0 +1,33 @@
+{{- if and .Values.txAdmin.enabled .Values.txAdmin.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "fivem-server.fullname" . }}-txadmin
+  labels:
+    {{- include "fivem-server.labels" . | nindent 4 }}
+  {{- with .Values.txAdmin.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.txAdmin.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.txAdmin.ingress.tls }}
+  tls:
+    - hosts:
+        - {{ .Values.txAdmin.ingress.host | quote }}
+      secretName: {{ .Values.txAdmin.ingress.tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.txAdmin.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "fivem-server.fullname" . }}-txadmin
+                port:
+                  number: {{ .Values.txAdmin.port }}
+{{- end }}

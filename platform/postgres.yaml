@@ -1,0 +1,111 @@
+# Shared PostgreSQL for the whole fleet. Every server's database.host points at
+# the `fivem-postgres` Service below (the chart default) and reads the password
+# from this Secret. ⚠️ Change the password before any non-throwaway cluster.
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: fivem-postgres
+  namespace: fivem
+  labels:
+    app.kubernetes.io/part-of: fivem-fleet
+type: Opaque
+stringData:
+  POSTGRES_USER: fivem
+  POSTGRES_DB: fivem
+  # The servers read this same secret (key `password`) for DATABASE_URL.
+  password: "change_me_dev_password"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fivem-postgres
+  namespace: fivem
+  labels:
+    app.kubernetes.io/part-of: fivem-fleet
+    app.kubernetes.io/name: fivem-postgres
+spec:
+  clusterIP: None            # headless — stable DNS: fivem-postgres.fivem.svc
+  selector:
+    app.kubernetes.io/name: fivem-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fivem-postgres
+  namespace: fivem
+  labels:
+    app.kubernetes.io/part-of: fivem-fleet
+    app.kubernetes.io/name: fivem-postgres
+spec:
+  serviceName: fivem-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fivem-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fivem-postgres
+        app.kubernetes.io/part-of: fivem-fleet
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: fivem-postgres
+                  key: POSTGRES_USER
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: fivem-postgres
+                  key: POSTGRES_DB
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fivem-postgres
+                  key: password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi

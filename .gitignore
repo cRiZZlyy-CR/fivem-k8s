@@ -1,0 +1,10 @@
+# Never commit real keys / secrets / overrides
+*.local.yaml
+secrets/
+*.key
+
+# Helm packaging artifacts
+*.tgz
+charts/
+
+.DS_Store
