@@ -10,7 +10,7 @@ you choose the GTA V edition and the framework:
 | `legacy`   | `none`      | GTA V Legacy, plain server |
 | `enhanced` | ignored     | GTA V Enhanced, plain server |
 
-Every server has its own txAdmin, volume, port, and framework database. All of them share one MariaDB.
+Every server has its own txAdmin, volume, port, and database. All databases are in one shared MariaDB.
 PostgreSQL is optional. The image comes from [fivem-docker](https://github.com/cRiZZlyy-CR/fivem-docker),
 which does the same with Docker Compose for a single server.
 
@@ -208,9 +208,10 @@ kubectl -n fivem exec test-01-0 -- node /app/src/main.ts update
 kubectl -n fivem rollout restart statefulset/test-01
 ```
 
-This saves the old resources, the `.cfg` files, and a database dump to `/server-data/backups`, and then
-replaces the framework folders. **Changes you made inside framework folders are replaced.** Your
-`server.cfg`, `[local]`, and folders you added stay as they are. The log lists every changed package.
+This saves the old resources, the `.cfg` files, and the database of Qbox or ESX to
+`/server-data/backups`, and then replaces the framework folders. **Changes you made inside framework
+folders are replaced.** Your `server.cfg`, `[local]`, and folders you added stay as they are. The log
+lists every changed package.
 
 ### Server build
 
@@ -276,8 +277,15 @@ txAdmin:
 
 ## Databases
 
-Qbox and ESX need MariaDB. Each server gets its own database, `fivem_<name>_qbox` or `fivem_<name>_esx`,
-and creates it on the first start. If you delete the volume of a server but keep the database, the next
+Each server creates its own MariaDB database on the first start:
+
+| Server | Database |
+| ------ | -------- |
+| `test-01` with Qbox | `fivem_test_01_qbox` |
+| `test-02` with ESX | `fivem_test_02_esx` |
+| `test-03` without a framework, or Enhanced | `fivem_test_03`, empty, for your own resources |
+
+Servers without a framework also start if there is no database. If you delete the volume of a server but keep the database, the next
 start installs the files again and keeps your data.
 
 For PostgreSQL, create `platform.local.yaml` with these lines and run `make platform`. Without make, add
@@ -289,8 +297,15 @@ postgres:
   enabled: true
 ```
 
-For your own MySQL or MariaDB server, set `database.host`, `database.user`, and `database.password`. That
-user must be allowed to create and use the framework database.
+All servers log in to the shared MariaDB with the same user. To separate a server completely, give it its
+own MySQL or MariaDB server in its file, and put the password into its `*.local.yaml`. The user must be
+allowed to create and use the database.
+
+```yaml
+database:
+  host: my-database.example.com
+  user: my-user
+```
 
 ## Secrets you manage yourself
 

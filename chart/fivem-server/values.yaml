@@ -71,12 +71,13 @@ resources:
     image: alpine/git:v2.52.0
 
 # ── Databases ────────────────────────────────────────────────────────────────
-# The defaults fit chart/fivem-platform.
+# Every server creates its own database. The defaults fit chart/fivem-platform.
 database:                # MariaDB or MySQL
   host: fivem-mariadb
   port: 3306
   user: fivem
-  # Qbox and ESX add _qbox or _esx. Empty = fivem_<release>, without a framework the shared fivem.
+  # Empty = fivem_<release>. Qbox and ESX add _qbox or _esx. In the bundled MariaDB, the name must start
+  # with fivem_. Two plain servers with the same name share their data.
   name: ""
   password: ""           # wins over existingSecret
   existingSecret: fivem-mariadb

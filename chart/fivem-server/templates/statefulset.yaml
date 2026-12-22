@@ -144,6 +144,8 @@ spec:
               value: {{ .user | quote }}
             - name: MYSQL_DB
               value: {{ include "fivem-server.databaseName" $ }}
+            - name: CREATE_DATABASE
+              value: "true"
             {{- include "fivem-server.secretEnv" (dict "root" $ "name" "MYSQL_PASSWORD" "inline" .password "inlineKey" "databasePassword" "secret" .existingSecret "key" .existingSecretKey "optional" (eq $framework "none")) | nindent 12 }}
             {{- end }}
             {{- with .Values.postgres }}

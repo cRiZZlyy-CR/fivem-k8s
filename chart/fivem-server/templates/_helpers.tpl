@@ -20,8 +20,6 @@ app.kubernetes.io/part-of: fivem-fleet
 {{- define "fivem-server.databaseName" -}}
 {{- if .Values.database.name -}}
 {{- .Values.database.name -}}
-{{- else if eq (include "fivem-server.framework" .) "none" -}}
-fivem
 {{- else -}}
 fivem_{{ regexReplaceAll "[^a-z0-9]" .Release.Name "_" }}
 {{- end -}}
