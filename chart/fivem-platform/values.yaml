@@ -1,0 +1,28 @@
+# Install this once per namespace, before servers with Qbox or ESX.
+
+# Required by Qbox and ESX. Every server gets its own database in it.
+mariadb:
+  enabled: true
+  image: mariadb:11.8
+  # Passwords are only used on the first install and then stay in the Secret fivem-mariadb.
+  # Empty means random.
+  password: ""
+  rootPassword: ""
+  storage:
+    size: 10Gi
+    storageClass: ""     # empty = default of the cluster
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 2Gi }
+
+# Only for your own resources. Neither txAdmin nor the frameworks use PostgreSQL.
+postgres:
+  enabled: false
+  image: postgres:18-alpine
+  password: ""           # like above, in the Secret fivem-postgres
+  storage:
+    size: 10Gi
+    storageClass: ""
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { memory: 1Gi }

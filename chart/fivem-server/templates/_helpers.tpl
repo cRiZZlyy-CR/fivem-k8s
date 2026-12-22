@@ -1,37 +1,38 @@
-{{/* Expand the name of the chart. */}}
-{{- define "fivem-server.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
-{{- end -}}
-
-{{/*
-Fullname: prefer the release name (one release == one game server), so the
-release name you choose (e.g. "test-01") becomes the resource name prefix.
-*/}}
-{{- define "fivem-server.fullname" -}}
-{{- if .Values.fullnameOverride -}}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
-{{- else -}}
-{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "fivem-server.chart" -}}
-{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
+{{/* The release name is the name of the server and of everything that belongs to it. */}}
+{{- define "fivem-server.selectorLabels" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{- define "fivem-server.labels" -}}
-helm.sh/chart: {{ include "fivem-server.chart" . }}
+helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{ include "fivem-server.selectorLabels" . }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/part-of: fivem-fleet
 {{- end -}}
 
-{{- define "fivem-server.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "fivem-server.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+{{/* Enhanced always starts the plain server. */}}
+{{- define "fivem-server.framework" -}}
+{{- if eq .Values.edition "enhanced" }}none{{ else }}{{ .Values.framework }}{{ end -}}
 {{- end -}}
 
-{{/* Name of the Secret holding the license key + db password. */}}
-{{- define "fivem-server.secretName" -}}
-{{- printf "%s-secrets" (include "fivem-server.fullname" .) -}}
+{{/* The image adds the framework to this name. */}}
+{{- define "fivem-server.databaseName" -}}
+{{- if .Values.database.name -}}
+{{- .Values.database.name -}}
+{{- else if eq (include "fivem-server.framework" .) "none" -}}
+fivem
+{{- else -}}
+fivem_{{ regexReplaceAll "[^a-z0-9]" .Release.Name "_" }}
+{{- end -}}
+{{- end -}}
+
+{{/* An environment variable from the Secret of this chart (inline value) or from an existing one. */}}
+{{- define "fivem-server.secretEnv" -}}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ if .inline }}{{ .root.Release.Name }}-secrets{{ else }}{{ .secret | default (printf "%s-secrets" .root.Release.Name) }}{{ end }}
+      key: {{ if .inline }}{{ .inlineKey }}{{ else }}{{ .key }}{{ end }}
+      optional: {{ .optional | default false }}
 {{- end -}}

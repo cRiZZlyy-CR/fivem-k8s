@@ -1,0 +1,5 @@
+# GTA V Enhanced. There is no framework for it, so this is always the plain server.
+edition: enhanced
+
+service:
+  gamePort: 30123

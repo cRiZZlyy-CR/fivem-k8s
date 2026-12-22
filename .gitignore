@@ -1,10 +1,9 @@
-# Never commit real keys / secrets / overrides
+# License keys, passwords, and other private settings of your servers
 *.local.yaml
-secrets/
-*.key
 
-# Helm packaging artifacts
-*.tgz
-charts/
-
+# Local working files
+/docs
+.idea/
+.vscode/
 .DS_Store
+*.tgz

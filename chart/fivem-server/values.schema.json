@@ -1,0 +1,139 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+  },
+  "properties": {
+    "global": { "type": "object" },
+    "edition": { "enum": ["legacy", "enhanced"] },
+    "framework": { "enum": ["none", "qbox", "esx"] },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "pattern": "^\\w*$" },
+        "existingSecret": { "type": "string" },
+        "existingSecretKey": { "type": "string" }
+      }
+    },
+    "txAdmin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "admin": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "username": { "type": "string", "pattern": "^$|^[^:\\s]{3,}$" },
+            "password": { "type": "string", "pattern": "^$|^.{6,72}$" },
+            "fivemId": { "type": ["string", "integer"], "pattern": "^\\d*$" }
+          }
+        },
+        "existingSecret": { "type": "string" },
+        "ingress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "className": { "type": "string" },
+            "host": { "type": "string" },
+            "annotations": { "type": "object" },
+            "tls": { "type": "boolean" },
+            "tlsSecretName": { "type": "string" }
+          }
+        }
+      }
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxClients": { "type": "integer", "minimum": 1, "maximum": 2048 },
+        "extraConfig": { "type": "string" }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["NodePort", "LoadBalancer", "ClusterIP"] },
+        "gamePort": { "$ref": "#/definitions/port" },
+        "externalTrafficPolicy": { "enum": ["Local", "Cluster"] },
+        "loadBalancerIP": { "type": "string" },
+        "annotations": { "type": "object" }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "git": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repo": { "type": "string" },
+            "branch": { "type": "string", "minLength": 1 },
+            "tokenSecret": { "type": "string" },
+            "image": { "type": "string" }
+          }
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": { "type": "string", "minLength": 1 },
+        "port": { "$ref": "#/definitions/port" },
+        "user": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "pattern": "^\\w*$" },
+        "password": { "type": "string" },
+        "existingSecret": { "type": "string" },
+        "existingSecretKey": { "type": "string" }
+      }
+    },
+    "postgres": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "host": { "type": "string", "minLength": 1 },
+        "port": { "$ref": "#/definitions/port" },
+        "user": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "password": { "type": "string" },
+        "existingSecret": { "type": "string" },
+        "existingSecretKey": { "type": "string" }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "pullPolicy": { "enum": ["IfNotPresent", "Always", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array" },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "storageClass": { "type": "string" },
+        "size": { "type": "string" },
+        "accessMode": { "type": "string" }
+      }
+    },
+    "resourcesRequests": { "type": "object" },
+    "resourcesLimits": { "type": "object" },
+    "nodeSelector": { "type": "object" },
+    "tolerations": { "type": "array" },
+    "affinity": { "type": "object" },
+    "podAnnotations": { "type": "object" },
+    "podSecurityContext": { "type": "object" }
+  }
+}

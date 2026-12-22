@@ -1,0 +1,119 @@
+{{- with .Values.mariadb }}
+{{- if .enabled }}
+{{- $labels := dict "root" $ "name" "fivem-mariadb" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: fivem-mariadb
+  labels:
+    {{- include "fivem-platform.labels" $labels | nindent 4 }}
+  annotations:
+    # The volume survives an uninstall and is useless without its passwords.
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  password: {{ include "fivem-platform.password" (dict "root" $ "secret" "fivem-mariadb" "key" "password" "value" .password) }}
+  root-password: {{ include "fivem-platform.password" (dict "root" $ "secret" "fivem-mariadb" "key" "root-password" "value" .rootPassword) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fivem-mariadb-init
+  labels:
+    {{- include "fivem-platform.labels" $labels | nindent 4 }}
+data:
+  # Runs once, when the volume is created. Lets the servers create their own databases without root.
+  grants.sql: |
+    GRANT ALL PRIVILEGES ON `fivem\_%`.* TO 'fivem'@'%';
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fivem-mariadb
+  labels:
+    {{- include "fivem-platform.labels" $labels | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: fivem-mariadb
+  ports:
+    - name: mysql
+      port: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fivem-mariadb
+  labels:
+    {{- include "fivem-platform.labels" $labels | nindent 4 }}
+spec:
+  serviceName: fivem-mariadb
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fivem-mariadb
+  template:
+    metadata:
+      labels:
+        {{- include "fivem-platform.labels" $labels | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mariadb
+          image: {{ .image }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            - name: MARIADB_DATABASE
+              value: fivem
+            - name: MARIADB_USER
+              value: fivem
+            - name: MARIADB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fivem-mariadb
+                  key: password
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fivem-mariadb
+                  key: root-password
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+              subPath: mysql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+          startupProbe:
+            exec: &check
+              command: [healthcheck.sh, --connect, --innodb_initialized]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec: *check
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec: *check
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+      volumes:
+        - name: init
+          configMap:
+            name: fivem-mariadb-init
+  volumeClaimTemplates:
+    {{- include "fivem-platform.volumeClaim" .storage | nindent 4 }}
+{{- end }}
+{{- end }}

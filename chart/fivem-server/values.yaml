@@ -1,119 +1,125 @@
-# fivem-server — one Helm release = one FiveM game server. Override per server
-# with a values file in servers/ (the fleet). Full guide: ../../README.md.
+# One Helm release = one FiveM server. Set only what differs in servers/<name>.yaml.
+
+# legacy   | GTA V Legacy (FXServer)
+# enhanced | GTA V Enhanced (cfx-server), always the plain server without a framework
+edition: legacy
+
+# qbox | newest Qbox from its official recipe
+# esx  | newest ESX Legacy from its official recipe
+# none | plain server
+# Only for edition legacy. Qbox and ESX need the database from chart/fivem-platform.
+framework: none
+
+# ── Secrets ──────────────────────────────────────────────────────────────────
+# Do not put these into servers/<name>.yaml, but into servers/<name>.local.yaml, which git ignores.
+
+# Your key from https://portal.cfx.re (Server Keys). Every running server needs its own key.
+license:
+  key: ""
+  existingSecret: ""     # instead of key: name of a Secret you created yourself
+  existingSecretKey: licenseKey
+
+txAdmin:
+  # Creates the first txAdmin account, so the server starts without any clicks. Without it, txAdmin
+  # shows a PIN in the log. Only used on the first start, change the password in txAdmin later.
+  admin:
+    username: ""         # 3 characters or more
+    password: ""         # 6 characters or more
+    fivemId: ""          # optional: your number from the identifier fivem:123456
+  existingSecret: ""     # instead of admin: Secret with the key adminAccount, see README
+
+  # The panel is only reachable inside the cluster (kubectl port-forward), unless you enable this.
+  ingress:
+    enabled: false
+    className: ""        # traefik (k3s), nginx, ...
+    host: ""             # test-01.example.com
+    annotations: {}
+    tls: false
+    tlsSecretName: ""    # empty = <name>-txadmin-tls
+
+# ── Server settings ──────────────────────────────────────────────────────────
+# Name, description, and tags are set at https://portal.cfx.re. Everything else is in the server.cfg
+# on the volume, which you can edit in txAdmin.
+server:
+  maxClients: 48         # more than 48 needs a Cfx.re subscription
+  # Lines for server.cfg. They run before the first resource starts.
+  extraConfig: ""
+
+# ── Network ──────────────────────────────────────────────────────────────────
+service:
+  # NodePort     | players connect to <node-ip>:<gamePort>
+  # LoadBalancer | players connect to <external-ip>:<gamePort>
+  # ClusterIP    | only reachable inside the cluster
+  type: NodePort
+  # NodePort needs a number from 30000 to 32767 that no other server uses.
+  gamePort: 30120
+  # Local   | the server sees the real IPs of the players. With NodePort, only the node that runs
+  #           the server answers.
+  # Cluster | every node answers, but all players share the IP of a node.
+  externalTrafficPolicy: Local
+  loadBalancerIP: ""
+  annotations: {}
+
+# ── Your own resources ───────────────────────────────────────────────────────
+# Loads a git repository into resources/[local]/[git] on every start. The folder stays when you remove
+# this setting.
+resources:
+  git:
+    repo: ""             # https://github.com/you/your-resources.git
+    branch: main         # branch or tag
+    tokenSecret: ""      # private repository: Secret with the key token
+    image: alpine/git:v2.52.0
+
+# ── Databases ────────────────────────────────────────────────────────────────
+# The defaults fit chart/fivem-platform.
+database:                # MariaDB or MySQL
+  host: fivem-mariadb
+  port: 3306
+  user: fivem
+  # Qbox and ESX add _qbox or _esx. Empty = fivem_<release>, without a framework the shared fivem.
+  name: ""
+  password: ""           # wins over existingSecret
+  existingSecret: fivem-mariadb
+  existingSecretKey: password
+
+postgres:                # only for your own resources
+  enabled: false
+  host: fivem-postgres
+  port: 5432
+  user: fivem
+  name: fivem
+  password: ""           # wins over existingSecret
+  existingSecret: fivem-postgres
+  existingSecretKey: password
 
 # ── Image ────────────────────────────────────────────────────────────────────
-# Your own image, built from docker/fxserver.Dockerfile (FiveM is amd64-only):
-#   docker build --platform linux/amd64 --build-arg FXSERVER_VERSION=<build> \
-#     -t fivem-fxserver:<build> -f docker/fxserver.Dockerfile .
-# Single-node: used directly, no registry. Multi-node: push to your registry and
-# point repository at it (add imagePullSecrets if private).
+# Built by you with `make image`, see README.
 image:
   repository: fivem-fxserver
-  tag: "30439"
+  tag: ""                # empty = legacy or enhanced
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
-# ── txAdmin web panel ────────────────────────────────────────────────────────
-# false: boot directly from the chart-rendered server.cfg (declarative, best for
-#   a fleet). true: boot the txAdmin panel, which then owns server.cfg in the
-#   volume (the ConfigMap is not mounted).
-txAdmin:
-  enabled: false
-  port: 40120
-  ingress:
-    enabled: false
-    className: ""            # "nginx", "traefik" (k3s), …
-    host: ""                 # e.g. test-01.txadmin.example.com
-    annotations: {}
-    tls: false
-    tlsSecretName: ""
-
-# ── Cfx.re license key — https://portal.cfx.re (required in direct mode) ──────
-# Either set `key` (rendered into a Secret) or point at an existingSecret.
-license:
-  key: ""
-  existingSecret: ""
-  existingSecretKey: licenseKey
-
-# ── Game-server identity (rendered into server.cfg; direct mode only) ─────────
-server:
-  hostname: "FiveM K8s — Server"
-  projectName: "FiveM K8s"
-  projectDesc: "Kubernetes-managed FiveM server"
-  locale: "en-US"
-  maxClients: 48
-  onesync: "on"              # on | off
-  enforceGameBuild: 3570
-  scriptHookAllowed: 0
-  tags: "k8s, docker"
-  password: ""               # connect password (empty = open server)
-  # Lines appended verbatim to server.cfg — ensure resources, set ConVars, …
-  extraConfig: |
-    # ensure my-resource
-
-# ── Game traffic (container listens on 30120 TCP+UDP) ─────────────────────────
-service:
-  # NodePort     players reach <nodeIP>:<gamePort>; gamePort in 30000-32767, unique
-  #              per server. Simplest on bare-metal / a single public IP.
-  # LoadBalancer one external IP per server on gamePort (keep 30120); on bare-metal
-  #              needs MetalLB + mixed-protocol TCP/UDP support.
-  # ClusterIP    internal only (front it yourself).
-  type: NodePort
-  gamePort: 30120
-  annotations: {}
-  loadBalancerIP: ""
-
-# ── Resources via git-sync (cloned into the data volume on every boot) ────────
-# Point each server at its own repo/branch. Also see "bake into the image" in README.
-resources:
-  git:
-    enabled: false
-    repo: ""                 # https://github.com/you/your-fivem-resources.git
-    branch: "main"
-    tokenSecret: ""          # private repo: Secret name with an `token` key
-    image: "alpine/git:2.45.2"
-
-# ── Database — surfaced to YOUR resources as DATABASE_URL ─────────────────────
-# Defaults match the shared Postgres in platform/postgres.yaml.
-database:
-  enabled: true
-  url: ""                    # full URL wins; else assembled from the parts below
-  host: "fivem-postgres"
-  port: 5432
-  name: "fivem"
-  user: "fivem"
-  password: ""               # inline password -> chart Secret (wins over existingSecret)
-  existingSecret: "fivem-postgres"   # default: read from the platform Postgres Secret
-  existingSecretKey: "password"
-
-# ── Persistence for /server-data (resources, cache, txData) ───────────────────
+# ── Volume with server files, txAdmin data, and backups ──────────────────────
 persistence:
-  enabled: true
-  storageClass: ""           # "" = cluster default
+  enabled: true          # false = everything is lost on a restart
+  storageClass: ""       # empty = default of the cluster
   size: 10Gi
   accessMode: ReadWriteOnce
 
-# ── Pod resources ─────────────────────────────────────────────────────────────
+# ── Pod ──────────────────────────────────────────────────────────────────────
 resourcesRequests:
-  cpu: "500m"
-  memory: "1Gi"
+  cpu: 500m
+  memory: 1Gi
+# No CPU limit on purpose: it slows the server down exactly when it needs the CPU.
 resourcesLimits:
-  cpu: "2"
-  memory: "4Gi"
+  memory: 4Gi
 
-# Liveness/readiness TCP probe — the game port in direct mode, the txAdmin port in
-# txAdmin mode (the game port only opens once you start the server from the panel).
-probes:
-  enabled: true
-
-# ── Scheduling & security ─────────────────────────────────────────────────────
-nodeSelector: {}
+nodeSelector:
+  kubernetes.io/arch: amd64   # Cfx.re only ships x86_64 builds
 tolerations: []
 affinity: {}
 podAnnotations: {}
-# proot REQUIRES seccomp Unconfined. It's the default below; Helm deep-merges your
-# overrides over it, so adding e.g. runAsUser keeps it (replacing the block drops it).
-podSecurityContext:
-  seccompProfile:
-    type: Unconfined
-securityContext: {}
+# Merged over the defaults. Enhanced runs without a seccomp profile, because the usual ones block
+# io_uring and it hangs at startup without that.
+podSecurityContext: {}

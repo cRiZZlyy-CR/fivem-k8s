@@ -1,0 +1,6 @@
+apiVersion: v2
+name: fivem-platform
+description: Databases shared by all FiveM servers of one namespace. MariaDB for Qbox and ESX, PostgreSQL optional.
+type: application
+version: 1.0.0
+home: https://github.com/cRiZZlyy-CR/fivem-k8s

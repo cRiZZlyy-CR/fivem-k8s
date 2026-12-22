@@ -1,38 +1,33 @@
-
-✅ FiveM server "{{ .Release.Name }}" deployed to namespace "{{ .Release.Namespace }}".
-
-  Mode:        {{ if .Values.txAdmin.enabled }}txAdmin web panel{{ else }}direct boot from server.cfg{{ end }}
-  Image:       {{ .Values.image.repository }}:{{ .Values.image.tag }}
-  Service:     {{ .Values.service.type }} on port {{ .Values.service.gamePort }} (TCP+UDP)
-
-Watch it come up:
-
-  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -w
-  kubectl -n {{ .Release.Namespace }} logs -f statefulset/{{ include "fivem-server.fullname" . }}
-
-Connect to the game server:
-{{- if eq .Values.service.type "NodePort" }}
-
-  In the F8 console:  connect <any-node-ip>:{{ .Values.service.gamePort }}
-  Node IPs:           kubectl get nodes -o wide
-{{- else if eq .Values.service.type "LoadBalancer" }}
-
-  EXTERNAL-IP:        kubectl -n {{ .Release.Namespace }} get svc {{ include "fivem-server.fullname" . }}
-  In the F8 console:  connect <external-ip>:{{ .Values.service.gamePort }}
-{{- else }}
-
-  ClusterIP (internal only) — front it with your own LB / port-forward:
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "fivem-server.fullname" . }} {{ .Values.service.gamePort }}:{{ .Values.service.gamePort }}
+{{- $ns := .Release.Namespace }}
+{{- $framework := include "fivem-server.framework" . }}
+Server "{{ .Release.Name }}": GTA V {{ .Values.edition }}, {{ if eq $framework "none" }}no framework{{ else }}{{ $framework }}{{ end }}
+{{- if and (eq .Values.edition "enhanced") (ne .Values.framework "none") }}
+(framework {{ .Values.framework }} is ignored, Enhanced always starts the plain server)
 {{- end }}
-{{- if .Values.txAdmin.enabled }}
+
+Log (the first start installs everything and takes a few minutes):
+  kubectl -n {{ $ns }} logs -f {{ .Release.Name }}-0
 
 txAdmin panel:
-
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "fivem-server.fullname" . }}-txadmin {{ .Values.txAdmin.port }}:{{ .Values.txAdmin.port }}
-  open http://localhost:{{ .Values.txAdmin.port }}
+{{- if .Values.txAdmin.ingress.enabled }}
+  {{ ternary "https" "http" .Values.txAdmin.ingress.tls }}://{{ .Values.txAdmin.ingress.host }}
+{{- else }}
+  kubectl -n {{ $ns }} port-forward svc/{{ .Release.Name }}-txadmin 40120
+  then open http://localhost:40120
 {{- end }}
-{{- if and (not .Values.txAdmin.enabled) (not .Values.license.key) (not .Values.license.existingSecret) }}
+{{- if not (or .Values.txAdmin.admin.username .Values.txAdmin.existingSecret) }}
+  Create your account with the PIN from the log, then start the server once on the dashboard.
+{{- end }}
 
-⚠️  No license key set — the server will not start. Set license.key or
-   license.existingSecret and run `helm upgrade`.
+Players connect to:
+{{- if eq .Values.service.type "NodePort" }}
+  <ip of the node>:{{ .Values.service.gamePort }}   (kubectl get nodes -o wide)
+{{- else if eq .Values.service.type "LoadBalancer" }}
+  <external ip>:{{ .Values.service.gamePort }}   (kubectl -n {{ $ns }} get svc {{ .Release.Name }})
+{{- else }}
+  {{ .Release.Name }}.{{ $ns }}:{{ .Values.service.gamePort }}, only inside the cluster
+{{- end }}
+{{- if not (or .Values.license.key .Values.license.existingSecret) }}
+
+WARNING: No license key. txAdmin starts, the game server does not. Set license.key.
 {{- end }}
