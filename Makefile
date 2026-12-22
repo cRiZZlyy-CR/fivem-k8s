@@ -1,72 +1,73 @@
-# ───────────────────────────────────────────────────────────────────────────
-# FiveM fleet manager. One Helm release per game server (servers/*.yaml).
+# Manages all servers in servers/. README.md shows every step without make, too.
 #
-#   make platform        # namespace + shared PostgreSQL
-#   make up              # deploy/upgrade EVERY server in servers/
-#   make up NAME=test-01   # deploy/upgrade just one
-#   make down            # uninstall every server
-#   make down NAME=test-02 # uninstall one
-#   make list            # releases + pods + services
-#   make logs NAME=test-01
-#   make status NAME=test-01
-# ───────────────────────────────────────────────────────────────────────────
+#   make image                       build the image for GTA V Legacy
+#   make image EDITION=enhanced      build the image for GTA V Enhanced
+#   make platform                    install or update the shared database
+#   make up      [NAME=test-01]      install or update all servers, or one
+#   make restart NAME=test-01        restart one server
+#   make update  NAME=test-01        update the framework of one server, with a backup
+#   make down    [NAME=test-01]      remove all servers, or one. The volumes stay.
+#   make logs    NAME=test-01
+#   make list
+#   make lint                        check all files without a cluster
+#   make template [NAME=test-01]     print the Kubernetes objects
+
 NAMESPACE ?= fivem
-CHART     := chart/fivem-server
 HELM      ?= helm
 KUBECTL   ?= kubectl
-SERVERS   := $(patsubst servers/%.yaml,%,$(wildcard servers/*.yaml))
+DOCKER    ?= docker
 
-.PHONY: platform namespace postgres up down list logs status lint template fleet
+EDITION   ?= legacy
+BUILD     ?= recommended
+IMAGE     ?= fivem-fxserver:$(EDITION)
+SOURCE    ?= https://github.com/cRiZZlyy-CR/fivem-docker.git\#main:docker
 
-namespace:
-	$(KUBECTL) apply -f platform/namespace.yaml
+CHART     := chart/fivem-server
+ALL       := $(patsubst servers/%.yaml,%,$(filter-out %.local.yaml,$(wildcard servers/*.yaml)))
+SERVERS   := $(or $(NAME),$(ALL))
+IN        := -n $(NAMESPACE)
 
-postgres: namespace
-	$(KUBECTL) apply -f platform/postgres.yaml
+# servers/<name>.yaml, and servers/<name>.local.yaml if it exists
+values = -f servers/$(1).yaml $(addprefix -f ,$(wildcard servers/$(1).local.yaml))
 
-platform: postgres ## Create namespace + shared PostgreSQL
-	@echo ">> Platform ready in namespace '$(NAMESPACE)'."
+.PHONY: image platform up restart update down logs list lint template need-name
 
-## Deploy/upgrade all servers, or one with NAME=<release>
-up: namespace
-ifeq ($(NAME),)
-	@for s in $(SERVERS); do \
-	  echo ">> helm upgrade --install $$s"; \
-	  $(HELM) upgrade --install $$s $(CHART) -n $(NAMESPACE) -f servers/$$s.yaml || exit 1; \
-	done
-else
-	$(HELM) upgrade --install $(NAME) $(CHART) -n $(NAMESPACE) -f servers/$(NAME).yaml
-endif
+image:
+	$(DOCKER) build --platform linux/amd64 -t $(IMAGE) \
+	  --build-arg GAME_EDITION=$(EDITION) --build-arg FXSERVER_BUILD=$(BUILD) "$(SOURCE)"
 
-## Uninstall all servers, or one with NAME=<release>
-down:
-ifeq ($(NAME),)
-	@for s in $(SERVERS); do echo ">> helm uninstall $$s"; $(HELM) uninstall $$s -n $(NAMESPACE) || true; done
-else
-	$(HELM) uninstall $(NAME) -n $(NAMESPACE)
-endif
+platform:
+	$(HELM) upgrade --install platform chart/fivem-platform $(IN) --create-namespace \
+	  $(addprefix -f ,$(wildcard platform.local.yaml))
 
-list: ## Show fleet releases, pods and services
-	@$(HELM) list -n $(NAMESPACE)
-	@echo
-	@$(KUBECTL) get pods,svc -n $(NAMESPACE) -o wide
+up: $(addprefix up-,$(SERVERS))
+up-%:
+	$(HELM) upgrade --install $* $(CHART) $(IN) --create-namespace $(call values,$*)
 
-status: ## kubectl describe + recent events for NAME
-	$(KUBECTL) -n $(NAMESPACE) get pods -l app.kubernetes.io/instance=$(NAME) -o wide
-	$(KUBECTL) -n $(NAMESPACE) rollout status statefulset/$(NAME) --timeout=5s || true
+restart: need-name
+	$(KUBECTL) $(IN) rollout restart statefulset/$(NAME)
 
-logs: ## Tail logs for NAME=<release>
-	$(KUBECTL) -n $(NAMESPACE) logs -f statefulset/$(NAME)
+update: need-name
+	$(KUBECTL) $(IN) exec $(NAME)-0 -- node /app/src/main.ts update
+	$(KUBECTL) $(IN) rollout restart statefulset/$(NAME)
 
-lint: ## helm lint + render every server (no cluster needed)
-	@for s in $(SERVERS); do echo ">> lint $$s"; $(HELM) lint $(CHART) -f servers/$$s.yaml || exit 1; done
+down: $(addprefix down-,$(SERVERS))
+down-%:
+	$(HELM) uninstall $* $(IN) --ignore-not-found
 
-template: ## Render manifests for NAME=<release> (or all) to stdout
-ifeq ($(NAME),)
-	@for s in $(SERVERS); do echo "### $$s"; $(HELM) template $$s $(CHART) -n $(NAMESPACE) -f servers/$$s.yaml; done
-else
-	$(HELM) template $(NAME) $(CHART) -n $(NAMESPACE) -f servers/$(NAME).yaml
-endif
+logs: need-name
+	$(KUBECTL) $(IN) logs -f $(NAME)-0
 
-fleet: ## List the servers defined in servers/
-	@echo "Fleet ($(words $(SERVERS)) servers): $(SERVERS)"
+list:
+	$(HELM) list $(IN)
+	$(KUBECTL) $(IN) get pods,services,pvc
+
+lint:
+	$(HELM) lint chart/fivem-platform
+	@set -e; $(foreach s,$(SERVERS),$(HELM) lint $(CHART) $(call values,$(s));)
+
+template:
+	@set -e; $(foreach s,$(SERVERS),$(HELM) template $(s) $(CHART) $(IN) $(call values,$(s));)
+
+need-name:
+	@test -n "$(NAME)" || { echo "Which server? For example: NAME=test-01"; exit 1; }

@@ -1,0 +1,9 @@
+Databases in namespace "{{ .Release.Namespace }}":
+{{- if .Values.mariadb.enabled }}
+  MariaDB     fivem-mariadb:3306   user fivem, passwords in the Secret fivem-mariadb
+{{- end }}
+{{- if .Values.postgres.enabled }}
+  PostgreSQL  fivem-postgres:5432  user fivem, password in the Secret fivem-postgres
+{{- end }}
+
+The servers find them on their own. Uninstalling this chart keeps the volumes and the passwords.

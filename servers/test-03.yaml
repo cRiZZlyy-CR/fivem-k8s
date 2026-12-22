@@ -1,29 +1,12 @@
-# Fleet member (txAdmin web panel). Deploy:  make up NAME=test-03
-image:
-  repository: fivem-fxserver
-  tag: "30439"
-
-# txAdmin web panel: the panel owns server.cfg in the volume and the license key
-# is entered in the txAdmin UI (not via license.* below). Reach the panel with:
-#   kubectl -n fivem port-forward svc/test-03-txadmin 40120:40120  ->  http://localhost:40120
-txAdmin:
-  enabled: true
-  port: 40120
-
-# Cfx.re license key — prefer a Secret over inline (keeps it out of git):
-#   kubectl -n fivem create secret generic test-03-license --from-literal=licenseKey=cfxk_xxx
-license:
-  key: ""              # cfxk_… inline (ok for testing), or use existingSecret:
-  existingSecret: ""   # name of the Secret created above
-
-server:
-  hostname: "Test 03"
-  projectName: "Test"
-  maxClients: 48
-  enforceGameBuild: 3570
-  extraConfig: |
-    # ensure my-resource
+# GTA V Legacy without a framework
+edition: legacy
+framework: none
 
 service:
-  type: NodePort
-  gamePort: 30122        # unique per server, within 30000-32767
+  gamePort: 30122
+
+# Your own resources, loaded from git on every start:
+# resources:
+#   git:
+#     repo: https://github.com/you/your-resources.git
+#     branch: main

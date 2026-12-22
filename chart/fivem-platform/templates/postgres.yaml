@@ -1,0 +1,97 @@
+{{- with .Values.postgres }}
+{{- if .enabled }}
+{{- $labels := dict "root" $ "name" "fivem-postgres" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: fivem-postgres
+  labels:
+    {{- include "fivem-platform.labels" $labels | nindent 4 }}
+  annotations:
+    # The volume survives an uninstall and is useless without its password.
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  password: {{ include "fivem-platform.password" (dict "root" $ "secret" "fivem-postgres" "key" "password" "value" .password) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fivem-postgres
+  labels:
+    {{- include "fivem-platform.labels" $labels | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: fivem-postgres
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fivem-postgres
+  labels:
+    {{- include "fivem-platform.labels" $labels | nindent 4 }}
+spec:
+  serviceName: fivem-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fivem-postgres
+  template:
+    metadata:
+      labels:
+        {{- include "fivem-platform.labels" $labels | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: {{ .image }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: fivem
+            - name: POSTGRES_DB
+              value: fivem
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fivem-postgres
+                  key: password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          startupProbe:
+            exec: &check
+              command: [pg_isready, -U, fivem, -d, fivem]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec: *check
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec: *check
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+  volumeClaimTemplates:
+    {{- include "fivem-platform.volumeClaim" .storage | nindent 4 }}
+{{- end }}
+{{- end }}

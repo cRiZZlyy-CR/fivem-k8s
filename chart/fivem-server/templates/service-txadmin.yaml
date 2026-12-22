@@ -1,8 +1,7 @@
-{{- if .Values.txAdmin.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "fivem-server.fullname" . }}-txadmin
+  name: {{ .Release.Name }}-txadmin
   labels:
     {{- include "fivem-server.labels" . | nindent 4 }}
 spec:
@@ -11,7 +10,5 @@ spec:
     {{- include "fivem-server.selectorLabels" . | nindent 4 }}
   ports:
     - name: txadmin
-      protocol: TCP
-      port: {{ .Values.txAdmin.port }}
+      port: 40120
       targetPort: txadmin
-{{- end }}
